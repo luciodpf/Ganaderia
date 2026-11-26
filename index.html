@@ -1421,7 +1421,7 @@ var FUNCIONES_SERVIDOR = [
   'editarPotrero','juntarPotreros',
   'guardarVenta','getVentas','borrarVenta','getJaulasSinLiquidar','leerLiquidacion',
   'guardarPagoAdicional','borrarPagoAdicional','getAdicionales','getCuenta',
-  'guardarPesadas','getPesadas'
+  'guardarPesadas','getPesadas','editarPesada'
 ];
 
 var HAY_APPS_SCRIPT = (typeof google !== 'undefined' && google.script && google.script.run);
@@ -5752,7 +5752,8 @@ function sPesBloque(campo, nombre){
     }).join(' · ') + '</div>';
   }
   h += '<div class="ant">Es lo que había en este corral el día que se pesó. ' +
-       'Si después se movieron animales, puede no ser lo de hoy.</div>';
+       'Si después se movieron animales, puede no ser lo de hoy. ' +
+       '<span class="linkChico" onclick="sPesCorregir()">corregir una pesada</span></div>';
   if (r.nCaravana){
     h += '<div style="margin-top:6px"><span class="linkChico" onclick="sPesToggle()">' +
          (sPesAbierto ? 'ocultar animales' : 'ver animales') + '</span></div>';
@@ -5793,6 +5794,69 @@ function sPesFilas(r){
         (a.gdp !== null ? sPesG(a.gdp) : '—') + '</td>' +
     '</tr>';
   }).join('');
+}
+
+/* ---------- corregir una pesada mal cargada ---------- */
+function sPesSesionesDe(campo, nombre){
+  var c = {}, orden = [];
+  sPes.forEach(function(r){
+    if (r.campo !== campo || r.potrero !== nombre) return;
+    var k = r.sesion + '|' + r.fecha;
+    if (!c[k]){ c[k] = { sesion: r.sesion, fecha: r.fecha, n: 0, categoria: r.categoria }; orden.push(k); }
+    c[k].n++;
+  });
+  return orden.map(function(k){ return c[k]; })
+    .sort(function(a, b){ return a.fecha < b.fecha ? 1 : -1; });
+}
+
+function sPesCorregir(){
+  if (!sSel) return;
+  var ses = sPesSesionesDe(sSel.campo, sSel.nombre);
+  if (!ses.length) return;
+  var elegir = function(s){ sPesCorregirSesion(s); };
+  if (ses.length === 1){ elegir(ses[0]); return; }
+  sElegirDeLista('¿Qué pesada querés corregir?',
+    ses.map(function(s){ return fechaLinda(s.fecha) + ' · ' + s.sesion + ' · ' + s.n + ' ' + (s.categoria || 'animales').toLowerCase(); }),
+    function(t, i){ elegir(ses[i]); });
+}
+
+function sPesCorregirSesion(s){
+  var lotes = (sPotreros || []).slice().sort(function(a, b){
+    if (a.tipo !== b.tipo) return a.tipo === 'Corral' ? -1 : 1;
+    return (a.campo + a.nombre).localeCompare(b.campo + b.nombre, 'es', {numeric:true});
+  }).filter(function(p){ return !(sSel && p.campo === sSel.campo && p.nombre === sSel.nombre); });
+  var ops = lotes.map(function(p){ return 'Pasar a ' + (p.tipo === 'Corral' ? 'Feedlot · ' : p.campo + ' · ') + p.nombre; });
+  ops.push('Ya no están en ningún lote (vendidos)');
+  ops.push('Borrar esta pesada');
+  sElegirDeLista('<b>' + escapar(s.sesion) + '</b> del ' + fechaLinda(s.fecha) + ' (' + s.n + ' animales).<br>¿Qué hago?',
+    ops, function(t, i){
+      if (i < lotes.length) sPesMandarCorreccion(s, { campo: lotes[i].campo, potrero: lotes[i].nombre });
+      else if (i === lotes.length) sPesMandarCorreccion(s, { campo: '', potrero: '' });
+      else pedirConfirmacion('¿Borrar la pesada <b>' + escapar(s.sesion) + '</b> del ' + fechaLinda(s.fecha) +
+        '? Se borran los ' + s.n + ' pesos. Si te equivocaste de corral, mejor usá "Pasar a".',
+        function(){ sPesMandarCorreccion(s, { borrar: true }); }, { boton: 'Borrar' });
+    });
+}
+
+function sPesMandarCorreccion(s, cambio){
+  var p = { sesion: s.sesion, fecha: s.fecha, campo: cambio.campo, potrero: cambio.potrero, borrar: !!cambio.borrar };
+  if (MODO_DEMO){
+    var filas = (leerDemo('pesadas_demo') || []).filter(function(r){
+      if (r.sesion !== p.sesion || r.fecha !== p.fecha) return true;
+      if (p.borrar) return false;
+      r.campo = p.campo; r.potrero = p.potrero; return true;
+    });
+    guardarDemo('pesadas_demo', filas);
+    sPesAbierto = false; sCargarTodo(); aviso('✓ Pesada corregida');
+    return;
+  }
+  google.script.run
+    .withSuccessHandler(function(r){
+      if (r && r.ok === false){ aviso(r.error || 'No se pudo', true); return; }
+      sPesAbierto = false; sCargarTodo(); aviso('✓ Pesada corregida');
+    })
+    .withFailureHandler(function(e){ aviso('No se pudo: ' + e.message, true); })
+    .editarPesada(CODIGO, p);
 }
 
 /* ---------- carga de archivos ---------- */
