@@ -1522,6 +1522,14 @@ var TIPOS_CAMPO = [
     lblDesde:'¿De dónde vienen?', lblHacia:'¿A qué campo entran?',
     ayuda:'Animales que entran. Si los compraste, elegí Otros y escribí de quién.' },
 
+  /* Animales que se devuelven a quien los vendió. Empieza con "Carga" para que el
+     servidor los descuente del stock, pero no es "Carga de hacienda": así no
+     quedan esperando una liquidación en Jaulas sin liquidación. */
+  { nombre:'Carga por devolución', forma:'hacienda', desde:'campos', hacia:'texto',
+    lblDesde:'¿De qué campo salen?', lblHacia:'¿A quién se le devuelven?',
+    phDestino:'Ej: Lologros',
+    ayuda:'Animales que el vendedor se lleva de vuelta. Se descuentan del stock y no esperan liquidación.' },
+
   { nombre:'Movimiento de hacienda', forma:'hacienda', desde:'campos', hacia:'campos',
     lblDesde:'¿De dónde salen?', lblHacia:'¿A dónde van?',
     ayuda:'Traslados entre campos o entre potreros.' },
